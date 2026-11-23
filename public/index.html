@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pi Console</title>
+<link rel="stylesheet" href="/style.css" />
+<script>
+  // 在首帧渲染前应用上次的标签页，避免刷新时先闪 Skills 再跳回
+  try {
+    var t = localStorage.getItem("pi-console.tab");
+    if (t) document.documentElement.dataset.tab = t;
+  } catch (e) {}
+</script>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="pi">π</span> Console</div>
+  <nav id="nav">
+    <button data-tab="skills">Skills</button>
+    <button data-tab="mcp">MCP</button>
+    <button data-tab="providers">供应商</button>
+    <button data-tab="prompt">系统提示词</button>
+  </nav>
+  <div class="agent-dir" id="agentDir"></div>
+</aside>
+
+<main>
+  <div class="toast" id="toast"></div>
+
+  <!-- SKILLS -->
+  <section class="tab active" id="tab-skills">
+    <header>
+      <h1>Skills</h1>
+      <div class="actions">
+        <input class="search" id="skillSearch" placeholder="搜索…" />
+        <span class="hint" id="skillCount"></span>
+        <button id="linkSkill">添加路径</button>
+        <button id="importSkill">导入 URL</button>
+        <button class="primary" id="newSkill">+ 新建</button>
+      </div>
+    </header>
+    <div class="bulkbar" id="skillBulk"></div>
+    <div class="list" id="skillList"></div>
+  </section>
+
+  <!-- MCP -->
+  <section class="tab" id="tab-mcp">
+    <header>
+      <h1>MCP 服务器</h1>
+      <div class="actions">
+        <input class="search" id="mcpSearch" placeholder="搜索…" />
+        <button id="testAllMcp">全部测试</button>
+        <button id="newMcp">+ 添加</button>
+        <button class="primary" id="saveMcp">保存</button>
+      </div>
+    </header>
+    <div class="card smart-add">
+      <h2>智能添加</h2>
+      <p class="note">粘贴 <code>npx -y @modelcontextprotocol/server-xxx</code> 或一段 <code>mcpServers</code> JSON，自动拆成字段。</p>
+      <div class="row">
+        <textarea id="mcpSmartInput" rows="5" spellcheck="false" placeholder='npx -y @modelcontextprotocol/server-filesystem .&#10;或粘贴一段 mcpServers JSON（支持多行、多个服务器）'></textarea>
+        <button id="mcpSmartParse">解析并添加</button>
+      </div>
+    </div>
+    <div class="list" id="mcpList"></div>
+  </section>
+
+  <!-- PROVIDERS -->
+  <section class="tab" id="tab-providers">
+    <header>
+      <h1>供应商 / 模型</h1>
+      <div class="actions">
+        <input class="search" id="providerSearch" placeholder="搜索…" />
+        <button id="newProvider">+ 添加供应商</button>
+        <button class="primary" id="saveModels">保存</button>
+      </div>
+    </header>
+    <div class="card default-model">
+      <h2>默认模型</h2>
+      <div class="row">
+        <label>Provider <select id="defaultProvider"></select></label>
+        <label>Model <select id="defaultModel"></select></label>
+        <label>Thinking
+          <select id="defaultThinking"></select>
+        </label>
+      </div>
+      <p class="note" id="thinkingNote" style="margin:8px 0 0"></p>
+      <p class="note">留空 = 交给 pi 自动选择。列表来自自定义供应商；内置 provider 请用 <code>pi</code> 里的 <code>/model</code> 切换。</p>
+    </div>
+    <div class="provider-layout">
+      <aside class="provider-nav" id="providerNav"></aside>
+      <div class="provider-detail" id="providerDetail"></div>
+    </div>
+  </section>
+
+  <!-- PROMPT -->
+  <section class="tab" id="tab-prompt">
+    <header>
+      <h1>系统提示词</h1>
+      <div class="actions">
+        <button id="refreshLive">刷新总览</button>
+      </div>
+    </header>
+    <div class="card">
+      <h2>当前生效的提示词 <span class="hint" id="liveMeta"></span></h2>
+      <p class="note">来自最近一次 pi 会话记录的真实系统提示词，按段展示——这就是 pi 实际发给模型的内容。改动文件后需在 pi 里 <code>/reload</code> 并开新会话才会反映。</p>
+      <div class="live-prompt" id="livePrompt"><div class="empty">加载中…</div></div>
+    </div>
+    <div class="card">
+      <h2>追加指令 <code>APPEND_SYSTEM.md</code> <span class="ok">推荐</span></h2>
+      <p class="note">追加在所有段落之后，优先级最高、零损失。想"替换角色"就在这里写一段角色覆盖，不用动其它文件。清空并保存 = 取消追加。</p>
+      <textarea id="promptAppend" rows="10" spellcheck="false"></textarea>
+      <div class="actions right">
+        <button id="clearAppend">清空</button>
+        <button id="reloadAppend">重新载入</button>
+        <button id="tplAppend">插入角色覆盖模板</button>
+        <button class="primary" id="saveAppend">保存</button>
+      </div>
+    </div>
+    <div class="card danger-zone">
+      <h2>替换提示词 <code>SYSTEM.md</code> <span class="warn">谨慎</span></h2>
+      <p class="note">会替换 pi 的<strong>基础四段：身份定义、工具列表、行为规则、文档指引</strong>；skill 索引、MCP 服务器说明、AGENTS.md、追加指令仍会保留。清空并保存 = 删除文件、完全回到内置默认。</p>
+      <textarea id="promptSystem" rows="12" spellcheck="false" placeholder="留空即不替换"></textarea>
+      <div class="actions right">
+        <button id="clearSystem">清空</button>
+        <button id="reloadSystem">重新载入</button>
+        <button id="builtinSystem" title="删除 SYSTEM.md（自动保存），pi 恢复内置的四段独立结构：身份、工具列表、行为规则、文档指引">还原内置默认</button>
+        <button id="tplSystem">以当前提示词为模板</button>
+        <button class="primary" id="saveSystem">保存</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="skillDialog">
+  <form method="dialog" id="skillForm">
+    <h2 id="skillDialogTitle">编辑 Skill</h2>
+    <label>名称 <input name="name" required pattern="[a-z0-9][a-z0-9\-]{0,63}" /></label>
+    <label>描述 <span class="note">决定模型何时加载它，写清楚"做什么 + 什么时候用"</span>
+      <input name="description" required maxlength="1024" /></label>
+    <label class="check"><input type="checkbox" name="disableModelInvocation" /> 禁止模型自动调用（只能 /skill:name）</label>
+    <label>正文（Markdown）<textarea name="body" rows="16" spellcheck="false"></textarea></label>
+    <div class="actions right">
+      <button type="button" id="cancelSkill">取消</button>
+      <button type="submit" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="fetchDialog">
+  <div class="catalog-wrap">
+    <h2>拉取模型 · <span id="fetchProvider"></span></h2>
+    <p class="note">调用 <code>GET {baseUrl}/models</code>。API Key 从 models.json 读取，不会发送到浏览器。</p>
+    <input id="fetchSearch" placeholder="搜索模型…" style="margin-top:12px" />
+    <div class="catalog-list" id="fetchList"></div>
+    <div class="actions right">
+      <button id="fetchAddAll">添加未收录的</button>
+      <button id="fetchClose">关闭</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="skillViewDialog">
+  <div class="skill-view">
+    <div class="view-head">
+      <h2 id="skillViewTitle"></h2>
+      <button class="ghost" id="skillViewClose" title="关闭">✕</button>
+    </div>
+    <div class="view-body">
+      <div class="kv"><span class="kv-k">描述</span><div class="kv-v" id="skillViewDesc"></div></div>
+      <div class="kv-pair">
+        <div class="kv"><span class="kv-k">范围</span><div class="kv-v" id="skillViewScope"></div></div>
+        <div class="kv"><span class="kv-k">状态</span><div class="kv-v" id="skillViewStatus"></div></div>
+      </div>
+      <div class="kv"><span class="kv-k">文件路径</span><div class="kv-v path"><code id="skillViewFile"></code><button class="ghost" id="skillViewCopy">复制</button></div></div>
+      <div class="kv"><span class="kv-k">正文</span><pre class="skill-body" id="skillViewBody"></pre></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="linkDialog">
+  <div class="catalog-wrap">
+    <h2>添加 Skills 路径</h2>
+    <p class="note">把目录写进 <code>settings.json</code>，pi 会直接扫描该路径下的 skills，不复制、不移动文件。支持目录或单个 <code>SKILL.md</code>，例如 <code>C:\Users\you\.config\opencode\skills</code>。</p>
+    <div class="row" style="margin-top:12px">
+      <input id="linkPath" style="flex:1 1 380px" placeholder="C:\path\to\skills   或   ~/.claude/skills/my-skill" />
+      <button id="linkPathBtn">添加</button>
+    </div>
+    <div class="catalog-list" id="linkList"></div>
+    <div class="actions right"><button id="linkClose">关闭</button></div>
+  </div>
+</dialog>
+
+<dialog id="catalogDialog">
+  <div class="catalog-wrap">
+    <h2>选择模型</h2>
+    <input id="catalogSearch" placeholder="搜索 model id / 名称 / 供应商…" autocomplete="off" />
+    <div class="catalog-list" id="catalogList"></div>
+    <div class="actions right"><button id="catalogCancel">关闭</button></div>
+  </div>
+</dialog>
+
+<dialog id="importDialog">
+  <form method="dialog" id="importForm">
+    <h2>从 URL 导入 Skill</h2>
+    <label>SKILL.md 链接
+      <input name="url" required placeholder="https://raw.githubusercontent.com/owner/repo/main/skills/foo/SKILL.md" />
+    </label>
+    <label>名称 <span class="note">留空则用 frontmatter 或文件名</span>
+      <input name="name" placeholder="my-skill" />
+    </label>
+    <div class="actions right">
+      <button type="button" id="cancelImport">取消</button>
+      <button type="submit" class="primary">导入</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>
