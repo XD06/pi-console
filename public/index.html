@@ -3,33 +3,202 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#0b0c0e" />
 <title>Pi Console</title>
 <link rel="stylesheet" href="/style.css" />
 <script>
-  // 在首帧渲染前应用上次的标签页，避免刷新时先闪 Skills 再跳回
+  // 在首帧渲染前应用风格、主题、阅读字号、URL hash 或上次的标签页，避免刷新时闪烁
   try {
-    var t = localStorage.getItem("pi-console.tab");
-    if (t) document.documentElement.dataset.tab = t;
+    var stylePref = localStorage.getItem("pi-console.style") || "claude";
+    if (stylePref !== "claude" && stylePref !== "codex") stylePref = "claude";
+    document.documentElement.dataset.style = stylePref;
+    var pref = localStorage.getItem("pi-console.theme") || "dark";
+    if (pref !== "light" && pref !== "dark" && pref !== "system") pref = "dark";
+    var resolved = pref === "system"
+      ? (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+      : pref;
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.dataset.themePref = pref;
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      var bgMap = {
+        "claude:light": "#faf9f5",
+        "claude:dark": "#191816",
+        "codex:light": "#f6f7f9",
+        "codex:dark": "#0b0c0e"
+      };
+      meta.setAttribute("content", bgMap[stylePref + ":" + resolved] || "#191816");
+    }
+    var rs = parseFloat(localStorage.getItem("pi-console.readerSize"));
+    if (rs >= 12 && rs <= 22) document.documentElement.style.setProperty("--reader-size", rs + "px");
+  } catch (e) {}
+  try {
+    var h = location.hash ? location.hash.slice(1) : "";
+    var valid = { chat: 1, sessions: 1, skills: 1, mcp: 1, providers: 1, prompt: 1 };
+    var t = valid[h] ? h : localStorage.getItem("pi-console.tab");
+    var tabName = t && valid[t] ? t : "chat";
+    document.documentElement.dataset.tab = tabName;
+    document.documentElement.classList.toggle("on-chat-tab", tabName === "chat");
+    document.documentElement.classList.toggle("on-sessions-tab", tabName === "sessions");
+    document.documentElement.classList.toggle("on-workbench-tab", tabName === "mcp" || tabName === "providers");
   } catch (e) {}
 </script>
 </head>
 <body>
-<aside class="sidebar">
-  <div class="brand"><span class="pi">π</span> Console</div>
-  <nav id="nav">
-    <button data-tab="skills">Skills</button>
-    <button data-tab="mcp">MCP</button>
-    <button data-tab="providers">供应商</button>
-    <button data-tab="prompt">系统提示词</button>
+<div class="app-shell">
+<aside class="sidebar" id="appSidebar">
+  <div class="sidebar-head">
+    <div class="brand"><span class="pi">π</span> Console</div>
+    <button type="button" class="ghost sb-icon-btn" id="sidebarToggleBtn" title="收起侧边栏" aria-label="收起侧边栏">
+      <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
+    </button>
+  </div>
+  <div class="sidebar-cta-row">
+    <button type="button" class="sb-new-chat-btn" id="newChatSidebarBtn" title="在网页里直接开启新对话">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+      <span>新对话</span>
+    </button>
+    <button type="button" class="ghost sb-icon-btn" id="openLauncherBtn" title="快速选择项目与模型在外部终端启动 pi" aria-label="在外部终端启动 pi">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6.5 8 3 11.5M8 11.5h5"/></svg>
+    </button>
+  </div>
+  <nav id="nav" aria-label="主导航">
+    <button data-tab="chat"><span class="nav-label"><svg class="nav-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2c.8 2.4 2.1 3.7 4.5 4.5-2.4.8-3.7 2.1-4.5 4.5-.8-2.4-2.1-3.7-4.5-4.5 2.4-.8 3.7-2.1 4.5-4.5z"/><path d="M12.5 11v2.5M11.25 12.25h2.5"/></svg>对话</span></button>
+    <button data-tab="sessions"><span class="nav-label"><svg class="nav-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5H6l-3.5 2.5v-2.5z"/></svg>会话记录</span></button>
+    <button data-tab="skills"><span class="nav-label"><svg class="nav-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><path d="M9 11.25h4.5M11.25 9v4.5"/></svg>Skills</span></button>
+    <button data-tab="mcp"><span class="nav-label"><svg class="nav-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5v-2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M3.5 5.5h9a1 1 0 0 1 1 1v3a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3v-3a1 1 0 0 1 1-1zM8 12.5V14.5"/></svg>MCP</span></button>
+    <button data-tab="providers"><span class="nav-label"><svg class="nav-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="4.5" rx="1.2"/><rect x="2" y="9" width="12" height="4.5" rx="1.2"/><circle cx="4.5" cy="4.75" r=".6" fill="currentColor" stroke="none"/><circle cx="4.5" cy="11.25" r=".6" fill="currentColor" stroke="none"/></svg>供应商</span></button>
+    <button data-tab="prompt"><span class="nav-label"><svg class="nav-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5h10M3 7h10M3 10.5h6.5M11 10.5l2 2-2 2"/></svg>系统提示词</span></button>
   </nav>
-  <div class="agent-dir" id="agentDir"></div>
+  <section class="sidebar-chats" aria-label="对话列表">
+    <div class="sb-chats-head">
+      <span class="sb-chats-title" id="sbChatsTitle">最近对话</span>
+      <button type="button" class="ghost sb-icon-btn" id="sbChatsFilterBtn" aria-expanded="false" title="筛选与搜索历史对话" aria-label="筛选与搜索历史对话">
+        <svg viewBox="0 0 16 16" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      </button>
+    </div>
+    <div class="sb-chats-filter" id="sbChatsFilter" hidden>
+      <select class="compact-select" id="chatRailProject" aria-label="按项目筛选对话">
+        <option value="">全部项目</option>
+      </select>
+      <input id="chatRailSearch" aria-label="搜索对话" placeholder="搜索标题或内容…" />
+    </div>
+    <div class="chat-rail-list" id="chatRailList"></div>
+  </section>
+  <div class="sidebar-foot">
+    <div class="sb-prefs-wrap" id="sbPrefsWrap">
+      <button type="button" class="sb-prefs-btn" id="appPrefsBtn" aria-haspopup="true" aria-expanded="false" title="视觉风格、明暗主题与全局默认模型">
+        <span class="sb-prefs-left">
+          <svg viewBox="0 0 16 16" width="14.5" height="14.5" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.3M8 13.1v1.3M3.47 3.47l.92.92M11.61 11.61l.92.92M1.6 8h1.3M13.1 8h1.3M3.47 12.53l.92-.92M11.61 4.39l.92-.92"/></svg>
+          <span class="sb-prefs-label">外观与默认</span>
+        </span>
+        <span class="sb-prefs-badge" id="sbPrefsBadge">Claude · 浅色</span>
+      </button>
+      <div class="sb-prefs-popover" id="appPrefsPopover" role="dialog" aria-label="外观与默认配置">
+        <div class="sess-pop-group">
+          <div class="sess-pop-label">视觉风格</div>
+          <div class="style-switch" id="styleSwitch" role="group" aria-label="视觉风格">
+            <button type="button" data-style-pref="claude" title="Claude 温润纸感风">Claude</button>
+            <button type="button" data-style-pref="codex" title="Codex 工程工作台风">Codex</button>
+          </div>
+        </div>
+        <div class="sess-pop-group">
+          <div class="sess-pop-label">界面主题</div>
+          <div class="theme-switch" id="themeSwitch" role="group" aria-label="界面主题">
+            <button type="button" data-theme-pref="light" title="浅色主题">浅色</button>
+            <button type="button" data-theme-pref="dark" title="深色主题">深色</button>
+            <button type="button" data-theme-pref="system" title="跟随系统">自动</button>
+          </div>
+        </div>
+        <div class="sess-pop-group">
+          <div class="sess-pop-label">全局默认模型与思考</div>
+          <div class="quick-model" aria-label="快捷切换默认模型">
+            <select id="quickModelSelect" aria-label="默认模型" title="快捷切换默认模型"></select>
+            <select id="quickThinkingSelect" aria-label="思考挡位" title="快捷切换思考挡位"></select>
+          </div>
+        </div>
+        <div class="sess-pop-group">
+          <div class="sess-pop-label">Agent 配置目录</div>
+          <div class="agent-dir" id="agentDir" title="点击复制路径"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 </aside>
 
 <main>
+  <button type="button" class="ghost sb-icon-btn global-sb-expand" id="globalSidebarExpandBtn" title="展开侧边栏" aria-label="展开侧边栏">
+    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
+  </button>
   <div class="toast" id="toast"></div>
 
+  <!-- CHAT -->
+  <section class="tab" id="tab-chat">
+    <div class="chat-shell" id="chatShell">
+      <div class="chat-stage">
+        <header class="chat-top">
+          <div class="chat-top-left">
+            <button type="button" class="ghost sb-icon-btn chat-sb-expand" id="chatSidebarExpandBtn" title="展开侧边栏 / 对话列表" aria-label="展开侧边栏">
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
+            </button>
+            <button type="button" class="chat-title-btn" id="chatTitleBtn" title="点击重命名当前对话标题"><span class="chat-title-text" id="chatTitleText">新对话</span></button>
+            <button type="button" class="chat-cwd-badge" id="chatCwdBadge" title="点击打开文件管理器切换工作目录" hidden></button>
+          </div>
+          <div class="chat-top-actions">
+            <span class="chat-status-pill" id="chatStatusPill" style="display:none"></span>
+          </div>
+        </header>
+        <div class="chat-feed-wrap">
+          <div class="chat-feed" id="chatFeed">
+            <div class="chat-feed-inner" id="chatFeedInner"></div>
+          </div>
+          <nav class="turn-rail" id="chatTurnRail" aria-label="用户消息基线" style="display:none"></nav>
+          <div class="turn-preview-pop" id="chatTurnPop" role="tooltip" aria-hidden="true"></div>
+        </div>
+        <div class="chat-ext-ui" id="chatExtUi" style="display:none"></div>
+        <div class="chat-composer-wrap">
+          <button type="button" class="chat-to-bottom" id="chatToBottom" aria-label="滚动到底部" title="滚动到最新消息" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v9M4 8.5l4 4 4-4"/></svg></button>
+          <div class="chat-slash-menu" id="chatSlashMenu" style="display:none"></div>
+          <div class="chat-composer" id="chatComposer">
+            <div class="chat-attach-strip" id="chatAttachStrip" style="display:none"></div>
+            <div class="chat-queue-bar" id="chatQueueBar" style="display:none"></div>
+            <textarea id="chatInput" rows="1" placeholder="给 pi 发消息…（/ 调出命令、技能与模板，支持粘贴或拖拽图片）"></textarea>
+            <div class="chat-composer-bar">
+              <div class="chat-composer-left">
+                <input type="file" id="chatImageInput" accept="image/*" multiple hidden />
+                <button type="button" class="composer-icon-btn" id="chatAddImgBtn" title="附加图片" aria-label="附加图片">
+                  <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+                </button>
+                <select class="composer-ghost-sel chat-cwd-sel" id="chatCwdSelect" aria-label="工作目录" title="切换项目工作目录"></select>
+                <select class="composer-ghost-sel chat-tools-sel" id="chatToolsSelect" aria-label="工具权限" title="控制 pi 可用工具">
+                  <option value="default">完整权限</option>
+                  <option value="readonly">只读模式</option>
+                  <option value="notools">纯对话</option>
+                </select>
+              </div>
+              <div class="chat-composer-right" id="chatSendActions">
+                <select class="composer-ghost-sel chat-model-sel" id="chatModelSelect" aria-label="对话模型" title="选择或切换对话模型"></select>
+                <select class="composer-ghost-sel chat-think-sel" id="chatThinkingSelect" aria-label="思考挡位" title="设置思考挡位"></select>
+                <select class="composer-ghost-sel chat-stream-mode" id="chatStreamMode" style="display:none" aria-label="生成中发送方式" title="生成中发送消息的行为：插话 (steer) / 排队 (followUp)">
+                  <option value="steer">插话</option>
+                  <option value="follow_up">排队</option>
+                </select>
+                <button type="button" class="composer-circle-btn is-danger" id="chatAbortBtn" style="display:none" title="中止当前生成并恢复队列文本" aria-label="停止生成">
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.8"/></svg>
+                </button>
+                <button type="button" class="composer-circle-btn is-send" id="chatSendBtn" title="发送消息 (Enter)" aria-label="发送消息">
+                  <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12.5V3.5M4.2 7.2 8 3.4l3.8 3.8"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- SKILLS -->
-  <section class="tab active" id="tab-skills">
+  <section class="tab" id="tab-skills">
     <header>
       <h1>Skills</h1>
       <div class="actions">
@@ -40,57 +209,128 @@
         <button class="primary" id="newSkill">+ 新建</button>
       </div>
     </header>
-    <div class="bulkbar" id="skillBulk"></div>
+    <div class="bulkbar" id="skillBulk">
+      <div class="seg-filter" id="skillFilters">
+        <button class="active" data-sfilter="all">全部</button>
+        <button data-sfilter="enabled">已启用</button>
+        <button data-sfilter="disabled">已停用</button>
+      </div>
+      <span class="hint" id="skillFilterHint"></span>
+      <div class="actions" id="skillFoldBtns"></div>
+    </div>
     <div class="list" id="skillList"></div>
   </section>
 
   <!-- MCP -->
   <section class="tab" id="tab-mcp">
-    <header>
-      <h1>MCP 服务器</h1>
+    <header class="wb-head">
+      <div class="wb-head-left">
+        <h1>MCP 服务器</h1>
+        <span class="wb-stats" id="mcpStats"></span>
+      </div>
       <div class="actions">
-        <input class="search" id="mcpSearch" placeholder="搜索…" />
-        <button id="testAllMcp">全部测试</button>
-        <button id="newMcp">+ 添加</button>
-        <button class="primary" id="saveMcp">保存</button>
+        <button type="button" id="testAllMcp">全部测试</button>
+        <button type="button" id="mcpImportOpenBtn">智能导入</button>
+        <button type="button" id="newMcp">+ 新建</button>
+        <button type="button" class="primary" id="saveMcp">保存</button>
       </div>
     </header>
-    <div class="card smart-add">
-      <h2>智能添加</h2>
-      <p class="note">粘贴 <code>npx -y @modelcontextprotocol/server-xxx</code> 或一段 <code>mcpServers</code> JSON，自动拆成字段。</p>
-      <div class="row">
-        <textarea id="mcpSmartInput" rows="5" spellcheck="false" placeholder='npx -y @modelcontextprotocol/server-filesystem .&#10;或粘贴一段 mcpServers JSON（支持多行、多个服务器）'></textarea>
-        <button id="mcpSmartParse">解析并添加</button>
+    <div class="wb-split">
+      <aside class="wb-master">
+        <div class="wb-master-tools">
+          <input class="search wb-search" id="mcpSearch" placeholder="搜索名称、命令或工具…" />
+          <div class="seg-filter wb-seg" id="mcpFilterSeg">
+            <button type="button" class="active" data-mfilter="all">全部</button>
+            <button type="button" data-mfilter="enabled">已启用</button>
+            <button type="button" data-mfilter="disabled">已停用</button>
+          </div>
+        </div>
+        <div class="wb-master-list" id="mcpList"></div>
+      </aside>
+      <div class="wb-inspector" id="mcpDetail"></div>
+    </div>
+    <div class="dirty-dock" id="mcpDirtyDock" hidden>
+      <span class="dirty-dock-msg"><span class="dot loading"></span>有未保存的 MCP 更改</span>
+      <div class="dirty-dock-actions">
+        <button type="button" class="ghost" id="mcpDiscardBtn">放弃更改</button>
+        <button type="button" class="primary" id="mcpDockSaveBtn">保存更改 (Ctrl+S)</button>
       </div>
     </div>
-    <div class="list" id="mcpList"></div>
   </section>
 
   <!-- PROVIDERS -->
   <section class="tab" id="tab-providers">
-    <header>
-      <h1>供应商 / 模型</h1>
+    <header class="wb-head">
+      <div class="wb-head-left">
+        <h1>供应商 / 模型</h1>
+        <span class="wb-stats" id="providerStats"></span>
+      </div>
       <div class="actions">
-        <input class="search" id="providerSearch" placeholder="搜索…" />
-        <button id="newProvider">+ 添加供应商</button>
-        <button class="primary" id="saveModels">保存</button>
+        <button type="button" class="defaults-pill" id="defaultsDrawerBtn" aria-expanded="false" title="展开/收起默认模型与 Ctrl+P 轮换设置">
+          <span class="dp-label">默认</span>
+          <span class="dp-val" id="defaultsSummaryText">自动</span>
+          <span class="dp-caret" aria-hidden="true">▾</span>
+        </button>
+        <button type="button" id="newProvider">+ 添加供应商</button>
+        <button type="button" class="primary" id="saveModels">保存</button>
       </div>
     </header>
-    <div class="card default-model">
-      <h2>默认模型</h2>
-      <div class="row">
-        <label>Provider <select id="defaultProvider"></select></label>
-        <label>Model <select id="defaultModel"></select></label>
-        <label>Thinking
-          <select id="defaultThinking"></select>
-        </label>
+    <div class="defaults-drawer" id="defaultsPanel" hidden>
+      <div class="defaults-drawer-head">
+        <h2>默认模型与 Ctrl+P 轮换列表</h2>
+        <button type="button" class="ghost" id="defaultsDrawerClose" aria-label="收起默认模型设置">收起</button>
       </div>
-      <p class="note" id="thinkingNote" style="margin:8px 0 0"></p>
-      <p class="note">留空 = 交给 pi 自动选择。列表来自自定义供应商；内置 provider 请用 <code>pi</code> 里的 <code>/model</code> 切换。</p>
+      <div class="defaults-drawer-grid">
+        <div class="defaults-zone">
+          <div class="row">
+            <label>Provider <select id="defaultProvider"></select></label>
+            <label>Model <select id="defaultModel"></select></label>
+            <label>Thinking <select id="defaultThinking"></select></label>
+          </div>
+          <p class="note" id="thinkingNote" style="margin:6px 0 0"></p>
+          <p class="note">留空 = 交给 pi 自动选择。列表来自自定义供应商；内置 provider 请用 <code>pi</code> 里的 <code>/model</code> 切换。</p>
+        </div>
+        <div class="defaults-zone enabled-models-section">
+          <div class="em-head">
+            <span class="em-title">Ctrl+P 轮换模型 <code>enabledModels</code></span>
+            <span class="hint" id="enabledModelsHint">留空 = 全部可用模型</span>
+          </div>
+          <div class="em-chips" id="enabledModelsChips"></div>
+          <div class="em-add-row">
+            <select id="enabledModelsPick" aria-label="选择要加入轮换的模型"></select>
+            <select id="enabledModelsThink" aria-label="可选固定思考挡位">
+              <option value="">不固定挡位</option>
+              <option value="off">:off</option>
+              <option value="minimal">:minimal</option>
+              <option value="low">:low</option>
+              <option value="medium">:medium</option>
+              <option value="high">:high</option>
+              <option value="xhigh">:xhigh</option>
+              <option value="max">:max</option>
+            </select>
+            <button type="button" id="enabledModelsAdd">加入轮换</button>
+            <input id="enabledModelsCustom" placeholder="或输入模式如 litellm/*" />
+            <button type="button" id="enabledModelsAddCustom">添加模式</button>
+            <button type="button" class="ghost" id="enabledModelsClear">清空</button>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="provider-layout">
-      <aside class="provider-nav" id="providerNav"></aside>
-      <div class="provider-detail" id="providerDetail"></div>
+    <div class="wb-split">
+      <aside class="wb-master">
+        <div class="wb-master-tools">
+          <input class="search wb-search" id="providerSearch" placeholder="搜索供应商或模型…" />
+        </div>
+        <div class="wb-master-list provider-nav" id="providerNav"></div>
+      </aside>
+      <div class="wb-inspector provider-detail" id="providerDetail"></div>
+    </div>
+    <div class="dirty-dock" id="modelsDirtyDock" hidden>
+      <span class="dirty-dock-msg"><span class="dot loading"></span>有未保存的供应商与模型更改</span>
+      <div class="dirty-dock-actions">
+        <button type="button" class="ghost" id="modelsDiscardBtn">放弃更改</button>
+        <button type="button" class="primary" id="modelsDockSaveBtn">保存更改 (Ctrl+S)</button>
+      </div>
     </div>
   </section>
 
@@ -103,13 +343,35 @@
       </div>
     </header>
     <div class="card">
-      <h2>当前生效的提示词 <span class="hint" id="liveMeta"></span></h2>
+      <div class="card-head">
+        <h2>当前生效的提示词 <span class="hint" id="liveMeta"></span></h2>
+        <div class="actions">
+          <button class="ghost" id="liveExpandAll">全部展开</button>
+          <button class="ghost" id="liveCollapseAll">全部收起</button>
+          <button class="ghost" id="liveCopyAll">复制完整提示词</button>
+        </div>
+      </div>
       <p class="note">来自最近一次 pi 会话记录的真实系统提示词，按段展示——这就是 pi 实际发给模型的内容。改动文件后需在 pi 里 <code>/reload</code> 并开新会话才会反映。</p>
       <div class="live-prompt" id="livePrompt"><div class="empty">加载中…</div></div>
     </div>
     <div class="card">
-      <h2>追加指令 <code>APPEND_SYSTEM.md</code> <span class="ok">推荐</span></h2>
+      <div class="card-head">
+        <h2>Prompt 模板 <code>prompts/*.md</code> <span class="hint" id="templateCount"></span></h2>
+        <div class="actions">
+          <button type="button" class="primary" id="newTemplate">+ 新建模板</button>
+        </div>
+      </div>
+      <p class="note">保存为 <code>~/.pi/agent/prompts/&lt;名称&gt;.md</code>，在 <code>pi</code> 里输入 <code>/名称</code> 快速展开。支持 <code>$1</code>、<code>$@</code>、<code>${1:-默认值}</code> 占位符，改动后需 <code>/reload</code>。</p>
+      <div class="template-list" id="templateList"></div>
+    </div>
+    <div class="card">
+      <h2>追加指令 <code>APPEND_SYSTEM.md</code> <span class="ok">推荐</span> <span class="hint" id="appendStats"></span></h2>
       <p class="note">追加在所有段落之后，优先级最高、零损失。想"替换角色"就在这里写一段角色覆盖，不用动其它文件。清空并保存 = 取消追加。</p>
+      <div class="role-presets" id="rolePresets">
+        <span class="hint">角色预设：</span>
+        <div class="role-preset-chips" id="rolePresetChips"></div>
+        <button type="button" class="ghost" id="saveRolePreset">+ 存当前内容为预设</button>
+      </div>
       <textarea id="promptAppend" rows="10" spellcheck="false"></textarea>
       <div class="actions right">
         <button id="clearAppend">清空</button>
@@ -119,7 +381,7 @@
       </div>
     </div>
     <div class="card danger-zone">
-      <h2>替换提示词 <code>SYSTEM.md</code> <span class="warn">谨慎</span></h2>
+      <h2>替换提示词 <code>SYSTEM.md</code> <span class="warn">谨慎</span> <span class="hint" id="systemStats"></span></h2>
       <p class="note">会替换 pi 的<strong>基础四段：身份定义、工具列表、行为规则、文档指引</strong>；skill 索引、MCP 服务器说明、AGENTS.md、追加指令仍会保留。清空并保存 = 删除文件、完全回到内置默认。</p>
       <textarea id="promptSystem" rows="12" spellcheck="false" placeholder="留空即不替换"></textarea>
       <div class="actions right">
@@ -131,7 +393,42 @@
       </div>
     </div>
   </section>
+
+  <!-- SESSIONS -->
+  <section class="tab" id="tab-sessions">
+    <header class="sessions-header">
+      <div class="sessions-title-wrap">
+        <h1>会话记录</h1>
+        <span class="sessions-summary" id="sessionStats"></span>
+      </div>
+      <div class="actions">
+        <select class="compact-select project-select" id="sessionProjectSelect" aria-label="按项目筛选" title="按项目筛选">
+          <option value="ALL">全部项目</option>
+        </select>
+        <input class="search search-wide" id="sessionSearch" aria-label="搜索会话" placeholder="搜索标题、项目或对话内容…" />
+        <select class="compact-select" id="sessionSort" aria-label="排序方式" title="排序方式">
+          <option value="updated">最近更新</option>
+          <option value="turns">提问轮次</option>
+          <option value="tokens">Tokens 消耗</option>
+        </select>
+        <button id="refreshSessions">刷新</button>
+        <button type="button" id="sessionCompareToggle">对比模式</button>
+        <button id="sessionBatchToggle">批量管理</button>
+      </div>
+    </header>
+    <div class="session-layout">
+      <div class="session-list-col">
+        <div class="session-compare-bar" id="sessionCompareBar" style="display:none"></div>
+        <div class="session-batch-bar" id="sessionBatchBar" style="display:none"></div>
+        <aside class="session-list-pane" id="sessionList"></aside>
+      </div>
+      <div class="session-detail-pane" id="sessionDetail">
+        <div class="empty">在左侧选择一个会话查看完整对话。</div>
+      </div>
+    </div>
+  </section>
 </main>
+</div>
 
 <dialog id="skillDialog">
   <form method="dialog" id="skillForm">
@@ -165,7 +462,10 @@
   <div class="skill-view">
     <div class="view-head">
       <h2 id="skillViewTitle"></h2>
-      <button class="ghost" id="skillViewClose" title="关闭">✕</button>
+      <div class="actions">
+        <button id="skillViewEdit" style="display:none">编辑</button>
+        <button class="ghost" id="skillViewClose" title="关闭">✕</button>
+      </div>
     </div>
     <div class="view-body">
       <div class="kv"><span class="kv-k">描述</span><div class="kv-v" id="skillViewDesc"></div></div>
@@ -174,7 +474,7 @@
         <div class="kv"><span class="kv-k">状态</span><div class="kv-v" id="skillViewStatus"></div></div>
       </div>
       <div class="kv"><span class="kv-k">文件路径</span><div class="kv-v path"><code id="skillViewFile"></code><button class="ghost" id="skillViewCopy">复制</button></div></div>
-      <div class="kv"><span class="kv-k">正文</span><pre class="skill-body" id="skillViewBody"></pre></div>
+      <div class="kv"><span class="kv-k">正文 <span class="hint" id="skillViewChars"></span></span><pre class="skill-body" id="skillViewBody"></pre></div>
     </div>
   </div>
 </dialog>
@@ -183,8 +483,9 @@
   <div class="catalog-wrap">
     <h2>添加 Skills 路径</h2>
     <p class="note">把目录写进 <code>settings.json</code>，pi 会直接扫描该路径下的 skills，不复制、不移动文件。支持目录或单个 <code>SKILL.md</code>，例如 <code>C:\Users\you\.config\opencode\skills</code>。</p>
-    <div class="row" style="margin-top:12px">
-      <input id="linkPath" style="flex:1 1 380px" placeholder="C:\path\to\skills   或   ~/.claude/skills/my-skill" />
+    <div class="path-input-row" style="margin-top:12px">
+      <input id="linkPath" placeholder="C:\path\to\skills   或   ~/.claude/skills/my-skill" />
+      <button type="button" class="pick-dir-btn" id="linkPickDir" title="打开文件管理器选择目录"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.2 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg><span>选择目录</span></button>
       <button id="linkPathBtn">添加</button>
     </div>
     <div class="catalog-list" id="linkList"></div>
@@ -213,6 +514,211 @@
     <div class="actions right">
       <button type="button" id="cancelImport">取消</button>
       <button type="submit" class="primary">导入</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirmDialog" class="dialog-sm">
+  <form method="dialog" id="confirmForm">
+    <h2 id="confirmTitle">确认操作</h2>
+    <p class="confirm-msg" id="confirmMsg"></p>
+    <div class="actions right">
+      <button type="button" id="confirmCancel">取消</button>
+      <button type="submit" class="primary" id="confirmOk">确认</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="promptDialog" class="dialog-sm">
+  <form method="dialog" id="promptForm">
+    <h2 id="promptTitle">输入</h2>
+    <p class="note" id="promptNote" style="display:none"></p>
+    <input id="promptInput" required />
+    <div class="actions right" style="margin-top:14px">
+      <button type="button" id="promptCancel">取消</button>
+      <button type="submit" class="primary">确定</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="launchDialog">
+  <form method="dialog" id="launchForm">
+    <h2>快速启动 pi 对话</h2>
+    <div class="launch-field">
+      <div class="launch-field-head">
+        <span class="launch-label">收藏与常用目录</span>
+        <span class="hint">点 ★ 收藏常用项目，点击目录快速填入</span>
+      </div>
+      <div class="launch-projects" id="launchProjectChips"></div>
+    </div>
+    <div class="launch-field">
+      <label class="launch-label" for="launchCwd">项目工作目录</label>
+      <div class="path-input-row">
+        <input id="launchCwd" name="cwd" required placeholder="C:\Users\you\project 或 ~/project" />
+        <button type="button" class="pick-dir-btn" id="launchPickCwd" title="打开文件管理器选择目录"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.2 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg><span>选择目录</span></button>
+      </div>
+    </div>
+    <div class="row">
+      <label>模型
+        <select id="launchModel" name="model"></select>
+      </label>
+      <label>思考挡位
+        <select id="launchThinking" name="thinking">
+          <option value="">默认</option>
+          <option value="off">off</option>
+          <option value="minimal">minimal</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high</option>
+          <option value="xhigh">xhigh</option>
+          <option value="max">max</option>
+        </select>
+      </label>
+    </div>
+    <div class="launch-row-tools">
+      <div class="launch-field" style="flex:1 1 280px">
+        <span class="launch-label">工具模式</span>
+        <div class="seg-filter launch-seg" role="group" aria-label="工具模式">
+          <button type="button" class="active" data-tool-preset="default">完整编程</button>
+          <button type="button" data-tool-preset="readonly">只读分析</button>
+          <button type="button" data-tool-preset="notools">纯对话</button>
+        </div>
+      </div>
+      <label class="check" style="margin-top:18px"><input type="checkbox" id="launchNoMcp" /> 禁用 MCP（--no-mcp）</label>
+    </div>
+    <div class="launch-field">
+      <div class="launch-field-head">
+        <label class="launch-label" for="launchFiles">附加文件 <span class="note">可选：每行一个文件路径，启动时自动附加为 <code>@文件</code></span></label>
+        <button type="button" class="ghost pick-dir-btn pick-dir-btn-sm" id="launchPickFiles" title="打开文件管理器选择文件"><svg viewBox="0 0 16 16" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.2 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg><span>选择文件</span></button>
+      </div>
+      <textarea id="launchFiles" rows="2" spellcheck="false" placeholder="可选：例如 C:\docs\spec.md"></textarea>
+    </div>
+    <div class="launch-field">
+      <div class="launch-field-head">
+        <span class="launch-label">开场提示词 <span class="hint">可选，留空直接进入交互终端</span></span>
+        <select class="compact-select" id="launchTemplatePick" aria-label="插入 Prompt 模板">
+          <option value="">插入模板…</option>
+        </select>
+      </div>
+      <textarea id="launchPrompt" rows="3" placeholder="可选：输入第一句消息或问题…"></textarea>
+    </div>
+    <div class="launch-field">
+      <span class="launch-label">启动命令预览</span>
+      <pre class="launch-cmd-preview" id="launchCmdPreview"></pre>
+    </div>
+    <div class="actions right">
+      <button type="button" id="launchCancel">取消</button>
+      <button type="button" id="launchCopyCmd">复制命令</button>
+      <button type="submit" class="primary" id="launchSubmit">在终端启动 pi</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="templateDialog">
+  <form method="dialog" id="templateForm">
+    <h2 id="templateDialogTitle">新建 Prompt 模板</h2>
+    <input type="hidden" name="origName" />
+    <div class="row">
+      <label>模板命令名 <span class="note">在 pi 里输入 <code>/名称</code> 调用</span>
+        <input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,63}" placeholder="review-doc" />
+      </label>
+      <label>参数提示 <span class="note">可选，如 <code>[文件]</code> 或 <code>&lt;重点&gt;</code></span>
+        <input name="argumentHint" placeholder="[focus]" />
+      </label>
+    </div>
+    <label>简介 <span class="note">显示在 pi 的斜杠命令补全列表中</span>
+      <input name="description" maxlength="512" placeholder="只读分析指定文档并回答关键问题" />
+    </label>
+    <label>模板正文 <span class="note">支持 <code>$1</code>、<code>$@</code>、<code>${1:-默认值}</code></span>
+      <textarea name="body" rows="10" required spellcheck="false"></textarea>
+    </label>
+    <div class="actions right">
+      <button type="button" id="cancelTemplate">取消</button>
+      <button type="submit" class="primary">保存模板</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="mermaidZoomDialog" class="mermaid-zoom-dialog">
+  <div class="mz-head">
+    <span class="mz-title">Mermaid 图表预览</span>
+    <div class="mz-actions">
+      <button type="button" id="mzZoomOut" title="缩小">−</button>
+      <span class="mz-scale" id="mzScaleLabel">100%</span>
+      <button type="button" id="mzZoomIn" title="放大">+</button>
+      <button type="button" class="ghost" id="mzZoomReset" title="重置缩放">重置</button>
+      <button type="button" class="ghost" id="mzClose" title="关闭">✕</button>
+    </div>
+  </div>
+  <div class="mz-body" id="mzBody"></div>
+</dialog>
+
+<dialog id="mcpImportDialog">
+  <form method="dialog" id="mcpImportForm">
+    <h2>智能导入 MCP 服务器</h2>
+    <p class="note">粘贴 <code>npx -y @modelcontextprotocol/server-xxx</code>、远程 HTTP URL，或完整 <code>mcpServers</code> JSON，自动识别并拆为结构化字段。</p>
+    <div class="mcp-examples">
+      <span class="hint">快速示例：</span>
+      <button type="button" class="ghost" data-mcp-example="filesystem">npx 文件系统</button>
+      <button type="button" class="ghost" data-mcp-example="http">HTTP 端点</button>
+      <button type="button" class="ghost" data-mcp-example="json">mcpServers JSON</button>
+    </div>
+    <textarea id="mcpSmartInput" rows="7" spellcheck="false" placeholder='npx -y @modelcontextprotocol/server-filesystem .&#10;或粘贴一段 mcpServers JSON（支持多行、多个服务器）'></textarea>
+    <p class="note">提示：按 <code>Ctrl+Enter</code> 可快速解析并添加到工作区。</p>
+    <div class="actions right">
+      <button type="button" id="mcpImportCancel">取消</button>
+      <button type="button" class="primary" id="mcpSmartParse">解析并添加</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="providerPresetDialog">
+  <form method="dialog" id="providerPresetForm">
+    <h2>添加供应商</h2>
+    <p class="note">选择常用模板快速创建，或建立空白自定义供应商。</p>
+    <div class="preset-grid">
+      <button type="button" class="preset-card" data-provider-preset="openai">
+        <span class="preset-title">OpenAI 兼容</span>
+        <span class="preset-meta">openai-completions · 官方 / 第三方中转</span>
+      </button>
+      <button type="button" class="preset-card" data-provider-preset="litellm">
+        <span class="preset-title">LiteLLM 代理</span>
+        <span class="preset-meta">openai-completions · localhost:4000</span>
+      </button>
+      <button type="button" class="preset-card" data-provider-preset="anthropic">
+        <span class="preset-title">Anthropic</span>
+        <span class="preset-meta">anthropic-messages · Claude API / 兼容端点</span>
+      </button>
+      <button type="button" class="preset-card" data-provider-preset="gemini">
+        <span class="preset-title">Google Gemini</span>
+        <span class="preset-meta">google-generative-ai · AI Studio</span>
+      </button>
+      <button type="button" class="preset-card" data-provider-preset="ollama">
+        <span class="preset-title">Ollama 本地</span>
+        <span class="preset-meta">openai-completions · 免鉴权本地端口 11434</span>
+      </button>
+      <button type="button" class="preset-card" data-provider-preset="openrouter">
+        <span class="preset-title">OpenRouter</span>
+        <span class="preset-meta">openai-completions · openrouter.ai</span>
+      </button>
+      <button type="button" class="preset-card" data-provider-preset="custom">
+        <span class="preset-title">空白自定义</span>
+        <span class="preset-meta">手动填写 Base URL、协议与模型参数</span>
+      </button>
+    </div>
+    <div class="actions right" style="margin-top:14px">
+      <button type="button" id="providerPresetCancel">取消</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="chatForkDialog">
+  <form method="dialog" id="chatForkForm">
+    <h2>回退到指定消息</h2>
+    <p class="note">使用 pi 原生 <code>fork</code> 回退到所选提问之前（创建新分支会话并完整保留原记录），并将该消息填回输入框供修改重发。</p>
+    <div class="fork-list" id="chatForkList"></div>
+    <div class="actions right" style="margin-top:12px">
+      <button type="button" id="chatForkCancel">取消</button>
     </div>
   </form>
 </dialog>
