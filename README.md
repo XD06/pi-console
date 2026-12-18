@@ -3,18 +3,21 @@
 A minimal local web panel for [pi](https://pi.dev) configuration.
 Zero dependencies, one file of Node, one HTML page.
 
-界面只做四件事：**Skills / MCP / 供应商 / 系统提示词**。
-不聊天、不管会话、不碰 Git。
+界面提供六大能力：**网页直聊（对话） / 会话记录 / Skills / MCP / 供应商 / 系统提示词**，同时支持终端**快速启动、续聊/分叉与双栏对比**，并提供 **Claude / Codex** 双视觉风格与 **浅色 / 深色 / 自动** 主题切换（不碰 Git）。
 
 ## 运行
 
 ```bash
-node server.mjs
+node server.mjs            # 前台运行（可加 --open 自动打开浏览器）
+node server.mjs --start    # 后台运行（可配合 --open）
+node server.mjs --stop     # 优雅停止后台实例
+node server.mjs --restart  # 重启后台实例
+node server.mjs --status   # 查看运行状态
 ```
 
 打开 http://127.0.0.1:7788
 
-Windows 可直接双击 `start.cmd`。
+Windows 可直接双击 `start.cmd`（后台启动并打开浏览器，`start.cmd --fg` 为前台调试）和 `stop.cmd`（优雅停止后台进程）。
 
 ## 它改哪些文件
 
@@ -22,10 +25,13 @@ Windows 可直接双击 `start.cmd`。
 
 | 面板 | 文件 |
 |---|---|
+| 对话（Web Chat） | 底层直接调用 `pi --mode rpc` 子进程并通过 SSE 实时流式推送；对话原生写入 `sessions/*.jsonl`，支持切换工作目录/模型/思考挡位/工具权限、粘贴图片、`/` 模板技能补全、生成中插话（steer）/排队（followUp）/中止，以及转回终端接管 |
 | Skills | `skills/<name>/SKILL.md`，停用时移到 `skills-disabled/`；「添加路径」把外部目录写进 `settings.json` 的 `skills` 列表（pi 直接扫描，不移动文件），目录内单个技能用 `-<目录>` 条目停用 |
 | MCP | `mcp.json` |
-| 供应商 | `models.json` + `settings.json` 的 `defaultProvider` / `defaultModel`（每个供应商都要有 `apiKey`，见下文） |
-| 系统提示词 | `APPEND_SYSTEM.md` / `SYSTEM.md` |
+| 供应商 | `models.json` + `settings.json` 的 `defaultProvider` / `defaultModel` / `defaultThinkingLevel` / `enabledModels`（`Ctrl+P` 轮换列表），侧栏支持一键切换默认模型 |
+| 系统提示词 | `APPEND_SYSTEM.md` / `SYSTEM.md`、`prompts/*.md`（Prompt 斜杠命令模板），以及 `pi-console.json` 中的角色预设 |
+| 会话记录 | 汇总 `sessions/` 下所有项目的 `.jsonl` 记录（统计、筛选、只读阅读、**重命名对话标题**（追加 `session_info` 条目）、多格式复制、单条/批量删除），支持**双栏并排对比**、在网页直接续聊，及终端一键 `pi --session` 续聊 / `--fork` 分叉 / 换模型重跑 |
+| 终端快速启动器 | 侧栏「终端启动」弹窗：选择收藏或最近项目（存于 `pi-console.json`）、模型与工具模式、附加 `@文件`、插入模板，一键拉起 Windows Terminal / PowerShell 启动 `pi` |
 
 改完在 pi 里执行 `/reload` 生效（`/model` 会自动重读 `models.json`）。
 
@@ -34,8 +40,9 @@ Windows 可直接双击 `start.cmd`。
 - **零依赖**。没有 React、没有构建、没有 pnpm。`server.mjs` + `public/` 三个文件全部可读。
 - **只用文件，不接 SDK**。面板挂了不影响 pi；不需要 pi 在跑。
 - **停用 skill = 移目录**，不往 `settings.json` 里塞排除规则。可逆、直观。
-- **凭证不落前端**。`apiKey` 和 MCP `headers` 在 API 里被替换成掩码，保存时从磁盘合并回原值。浏览器永远拿不到明文。
-- **只监听 127.0.0.1**，且所有路径都限制在 agent 目录内。
+- **凭证不落前端**。`models.json` 的 `apiKey` / `headers` 与 `mcp.json` 的 `headers` / `env` 在 API 里均会被替换成掩码，保存或测试时从磁盘合并回原值。浏览器永远拿不到明文。
+- **只监听 127.0.0.1**，校验同源与 Host 头，且所有读写路径均限制在 agent 目录与已登记的 skills 目录内。
+- **编辑体验**。未保存改动在侧边栏与保存按钮显示标记，离开前提醒，支持 `Ctrl/Cmd + S` 快捷保存；模型测试支持 `openai-completions` / `openai-responses` / `anthropic-messages` / `google-generative-ai` 多协议且可直接测试未保存草稿。
 
 ## 系统提示词
 
